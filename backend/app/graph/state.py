@@ -19,7 +19,7 @@ class ResearchState(TypedDict, total=False):
     autonomy: AutonomyMode
 
     # Research planning
-    research_plan: list[str]
+    research_plan: dict
 
     # Evidence discovery and extraction
     sources: list[dict]

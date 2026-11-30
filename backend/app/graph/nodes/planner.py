@@ -1,21 +1,18 @@
+
 from app.graph.state import ResearchState
+from app.services.planning.planner_service import build_research_plan
 
 
 def plan_research(state: ResearchState) -> ResearchState:
-    """Create a transparent starter plan for researcher review."""
+    """Generate a structured research plan and update workflow state."""
 
-    question = state["question"]
-
-    research_plan = [
-        f"Clarify the key concepts and operational definitions in: {question}",
-        "Identify relevant disciplines, variables, populations or system boundaries.",
-        "Define source inclusion, exclusion and date criteria with the researcher.",
-        "Retrieve sources and record exactly what content was accessible.",
-        "Extract findings, assess quality, compare evidence and identify gaps.",
-    ]
+    plan = build_research_plan(
+        question=state["question"],
+        domain=state.get("domain", "general"),
+    )
 
     return {
-        "research_plan": research_plan,
+        "research_plan": plan.model_dump(mode="json"),
         "status": "plan_ready_for_review",
         "workflow_events": [
             {

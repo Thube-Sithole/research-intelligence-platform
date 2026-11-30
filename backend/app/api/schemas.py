@@ -1,7 +1,6 @@
-
 from typing import Literal
-
 from pydantic import BaseModel, Field
+from app.services.planning.schemas import ResearchPlan
 
 
 class ResearchRunRequest(BaseModel):
@@ -34,6 +33,6 @@ class ResearchRunResponse(BaseModel):
     run_id: str
     project_id: str
     status: str
-    research_plan: list[str]
+    research_plan: ResearchPlan
     sources: list[dict]
     notice: str
