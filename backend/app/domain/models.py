@@ -10,6 +10,7 @@ from pydantic import (
     model_validator,
 )
 
+
 def utc_now() -> datetime:
     """Return the current timezone-aware UTC timestamp."""
     return datetime.now(timezone.utc)
@@ -23,6 +24,10 @@ class DomainModel(BaseModel):
         validate_assignment=True,
     )
 
+
+# ============================================================
+# RESEARCH CONFIGURATION ENUMS
+# ============================================================
 
 class MemoryScope(StrEnum):
     PROJECT = "project"
@@ -50,6 +55,10 @@ class ResearchRunStatus(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
 
+
+# ============================================================
+# CORE RESEARCH ENTITIES
+# ============================================================
 
 class ResearchProject(DomainModel):
     """A workspace containing related research investigations."""
@@ -84,6 +93,27 @@ class ResearchRun(DomainModel):
     started_at: datetime = Field(default_factory=utc_now)
     completed_at: datetime | None = None
 
+    def validate_question_relationship(
+        self,
+        question: ResearchQuestion,
+    ) -> None:
+        """Ensure the run references a question from the same project."""
+
+        if self.question_id != question.question_id:
+            raise ValueError(
+                "ResearchRun references a different research question."
+            )
+
+        if self.project_id != question.project_id:
+            raise ValueError(
+                "ResearchRun and ResearchQuestion must belong to the same project."
+            )
+
+
+# ============================================================
+# SOURCE ENUMS
+# ============================================================
+
 class SourceType(StrEnum):
     JOURNAL_ARTICLE = "journal_article"
     CONFERENCE_PAPER = "conference_paper"
@@ -108,6 +138,17 @@ class SourceAccessLevel(StrEnum):
     ABSTRACT_ONLY = "abstract_only"
     METADATA_ONLY = "metadata_only"
     UNAVAILABLE = "unavailable"
+
+
+class SourceSelectionStatus(StrEnum):
+    SELECTED = "selected"
+    REJECTED = "rejected"
+    PENDING_REVIEW = "pending_review"
+
+
+# ============================================================
+# SOURCE RECORD
+# ============================================================
 
 class SourceRecord(DomainModel):
     """A bibliographic or informational record for an original research source."""
@@ -136,6 +177,60 @@ class SourceRecord(DomainModel):
 
     retrieved_at: datetime | None = None
     created_at: datetime = Field(default_factory=utc_now)
+
+
+# ============================================================
+# RUN-SOURCE ASSOCIATION
+# ============================================================
+
+class RunSource(DomainModel):
+    """Records a source's inclusion and selection decision in a research run."""
+
+    run_source_id: UUID = Field(default_factory=uuid4)
+
+    run_id: UUID
+    source_id: UUID
+
+    selection_status: SourceSelectionStatus = (
+        SourceSelectionStatus.PENDING_REVIEW
+    )
+
+    rejection_reason: str | None = Field(
+        default=None,
+        max_length=1000,
+    )
+
+    discovered_at: datetime = Field(default_factory=utc_now)
+
+    provider: str | None = Field(
+        default=None,
+        max_length=120,
+    )
+
+    @model_validator(mode="after")
+    def validate_rejection_reason(self):
+        """Ensure rejection reasons are meaningful and correctly applied."""
+
+        if self.selection_status == SourceSelectionStatus.REJECTED:
+            if (
+                self.rejection_reason is None
+                or not self.rejection_reason.strip()
+            ):
+                raise ValueError(
+                    "A rejection reason is required for rejected sources."
+                )
+
+        elif self.rejection_reason is not None:
+            raise ValueError(
+                "A rejection reason can only be provided for rejected sources."
+            )
+
+        return self
+
+
+# ============================================================
+# EVIDENCE CLAIMS
+# ============================================================
 
 class ClaimType(StrEnum):
     FINDING = "finding"
@@ -167,6 +262,11 @@ class EvidenceClaim(DomainModel):
 
     created_at: datetime = Field(default_factory=utc_now)
 
+
+# ============================================================
+# EVIDENCE LOCATORS
+# ============================================================
+
 class LocatorType(StrEnum):
     PAGE = "page"
     SECTION = "section"
@@ -184,7 +284,7 @@ class EvidenceLocator(DomainModel):
 
     locator_id: UUID = Field(default_factory=uuid4)
 
-    # The claim and source this location belongs to
+    # The claim this location belongs to
     claim_id: UUID
 
     locator_type: LocatorType
@@ -250,7 +350,9 @@ class EvidenceLocator(DomainModel):
             and self.page_end is not None
             and self.page_end < self.page_start
         ):
-            raise ValueError("page_end cannot be earlier than page_start.")
+            raise ValueError(
+                "page_end cannot be earlier than page_start."
+            )
 
         if (
             self.character_start is not None

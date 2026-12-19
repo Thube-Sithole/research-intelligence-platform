@@ -5,6 +5,8 @@ from app.domain.models import (
     ResearchRunStatus,
     EvidenceLocator,
     LocatorType,
+    RunSource,
+    SourceSelectionStatus,
 )
 
 import pytest
@@ -341,4 +343,112 @@ def test_evidence_locator_rejects_invalid_content_hash():
             locator_type=LocatorType.PAGE,
             page_start=8,
             content_hash_sha256="invalid-hash",
+        )
+
+def test_research_run_accepts_question_from_same_project():
+    project = ResearchProject(name="Medical Research")
+
+    question = ResearchQuestion(
+        project_id=project.project_id,
+        text="How does segmentation accuracy affect surgical planning?",
+    )
+
+    run = ResearchRun(
+        project_id=project.project_id,
+        question_id=question.question_id,
+    )
+
+    run.validate_question_relationship(question)
+
+def test_research_run_rejects_question_from_different_project():
+    project_a = ResearchProject(name="Medical Research")
+    project_b = ResearchProject(name="Engineering Research")
+
+    question = ResearchQuestion(
+        project_id=project_a.project_id,
+        text="How does segmentation accuracy affect surgical planning?",
+    )
+
+    run = ResearchRun(
+        project_id=project_b.project_id,
+        question_id=question.question_id,
+    )
+
+    with pytest.raises(ValueError, match="same project"):
+        run.validate_question_relationship(question)
+
+
+def test_run_source_creation():
+    run_source = RunSource(
+        run_id=uuid4(),
+        source_id=uuid4(),
+    )
+
+    assert run_source.run_id is not None
+    assert run_source.source_id is not None
+
+
+def test_run_source_defaults_to_pending_review():
+    run_source = RunSource(
+        run_id=uuid4(),
+        source_id=uuid4(),
+    )
+
+    assert run_source.selection_status == (
+        SourceSelectionStatus.PENDING_REVIEW
+    )
+
+
+def test_run_source_rejects_without_reason():
+    with pytest.raises(ValueError, match="rejection reason is required"):
+        RunSource(
+            run_id=uuid4(),
+            source_id=uuid4(),
+            selection_status=SourceSelectionStatus.REJECTED,
+        )
+
+
+def test_run_source_accepts_rejection_reason():
+    run_source = RunSource(
+        run_id=uuid4(),
+        source_id=uuid4(),
+        selection_status=SourceSelectionStatus.REJECTED,
+        rejection_reason="Outside the research scope.",
+    )
+
+    assert run_source.rejection_reason == (
+        "Outside the research scope."
+    )
+
+
+def test_run_source_rejects_reason_for_selected_source():
+    with pytest.raises(ValueError, match="only be provided"):
+        RunSource(
+            run_id=uuid4(),
+            source_id=uuid4(),
+            selection_status=SourceSelectionStatus.SELECTED,
+            rejection_reason="Outside the research scope.",
+        )
+
+
+def test_run_source_generates_unique_ids():
+    first = RunSource(
+        run_id=uuid4(),
+        source_id=uuid4(),
+    )
+
+    second = RunSource(
+        run_id=uuid4(),
+        source_id=uuid4(),
+    )
+
+    assert first.run_source_id != second.run_source_id
+
+def test_run_source_rejects_whitespace_only_reason():
+    with pytest.raises(ValueError, match="rejection reason is required"):
+        RunSource(
+            run_id=uuid4(),
+            source_id=uuid4(),
+            selection_status=SourceSelectionStatus.REJECTED,
+            rejection_reason="   ",
         )
